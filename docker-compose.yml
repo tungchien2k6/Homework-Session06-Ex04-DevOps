@@ -1,0 +1,53 @@
+services:
+  core-db:
+    image: postgres:15-alpine
+    container_name: core-db
+    environment:
+      - POSTGRES_DB=banking_db
+      - POSTGRES_USER=postgres
+      - POSTGRES_PASSWORD=postgres
+    volumes:
+      - pg-data:/var/lib/postgresql/data
+    networks:
+      - banking-network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d banking_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  account-service:
+    build: ./account-service
+    container_name: account-service
+    ports:
+      - "8080:8080"
+    environment:
+      - SPRING_DATASOURCE_URL=jdbc:postgresql://core-db:5432/banking_db
+      - SPRING_DATASOURCE_USERNAME=postgres
+      - SPRING_DATASOURCE_PASSWORD=postgres
+      - SPRING_JPA_HIBERNATE_DDL_AUTO=update
+    networks:
+      - banking-network
+    depends_on:
+      core-db:
+        condition: service_healthy
+
+  transaction-service:
+    build: ./transaction-service
+    container_name: transaction-service
+    ports:
+      - "8081:8081"
+    environment:
+      - SERVER_PORT=8081
+      - ACCOUNT_SERVICE_URL=http://account-service:8080
+    networks:
+      - banking-network
+    depends_on:
+      - account-service
+
+volumes:
+  pg-data:
+
+networks:
+  banking-network:
+    driver: bridge
